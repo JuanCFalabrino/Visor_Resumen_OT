@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor de OT · Base de Trámites</title>
+<meta name="claude:search" content="Visor de resúmenes de OT de Base de trámites. A la izquierda se listan los documentos Word de la carpeta de onboarding y al centro se muestra el elegido como hoja de papel, con búsqueda, descarga y actualización. Panel tipo dashboard en verdes con modo oscuro.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/dist/docx-preview.min.js"></script>
+<style>
+  :root {
+    --verde: #0b7a4f;
+    --verde-oscuro: #075236;
+    --teal: #1f9a63;
+    --teal-soft: #dcf3e7;
+    --bg: #f3f6f4;
+    --overlay: rgba(243, 246, 244, 0.55);
+    --card: rgba(255, 255, 255, 0.85);
+    --card-solid: #ffffff;
+    --border: rgba(11, 122, 79, 0.14);
+    --text: #13291f;
+    --muted: #5f746a;
+    --hover: rgba(11, 122, 79, 0.08);
+    --shadow: 0 10px 30px -12px rgba(10, 45, 30, 0.25), 0 2px 6px rgba(10, 45, 30, 0.06);
+    --paper-bg: #e6ece8;
+    --radius: 18px;
+  }
+  [data-theme="dark"] {
+    --bg: #0a1511;
+    --overlay: rgba(10, 21, 17, 0.55);
+    --card: rgba(17, 33, 26, 0.85);
+    --card-solid: #13261d;
+    --border: rgba(110, 210, 160, 0.18);
+    --text: #e6f4ec;
+    --muted: #9db7aa;
+    --hover: rgba(110, 210, 160, 0.1);
+    --teal-soft: rgba(76, 195, 138, 0.18);
+    --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --paper-bg: #0e1c16;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: Inter, system-ui, sans-serif;
+    color: var(--text);
+    background: var(--bg) url("fondo.webp") center / cover fixed no-repeat;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: var(--overlay);
+    z-index: -1;
+  }
+  h1, h2, h3 { font-family: Sora, Inter, sans-serif; margin: 0; }
+  button { font: inherit; }
+
+  .app { min-height: 100vh; display: flex; flex-direction: column; gap: 10px; padding: 10px 16px; max-width: 1600px; margin: 0 auto; }
+  .card { background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 6px 14px; position: sticky; top: 8px; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 9px; font-size: .8rem; display: grid; place-items: center; color: #fff; font-family: Sora; font-weight: 700; background: linear-gradient(135deg, var(--verde), var(--verde-oscuro)); box-shadow: 0 6px 14px -6px var(--verde-oscuro); flex: none; }
+  .brand h1 { font-size: 1rem; }
+  .brand p { margin: 0; font-size: .72rem; color: var(--muted); }
+  .actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 6px 12px; border-radius: 10px; font-weight: 600; font-size: .85rem; color: #fff; transition: transform .15s, box-shadow .15s, opacity .15s; }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, var(--verde), var(--verde-oscuro)); box-shadow: 0 8px 18px -8px var(--verde-oscuro); }
+  .btn-teal { background: linear-gradient(135deg, #4cc38a, #1f9a63); box-shadow: 0 8px 18px -8px #1f9a63; }
+  .btn-ghost { background: var(--hover); color: var(--text); padding: 6px 8px; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn.spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .stamp { font-size: .78rem; color: var(--muted); background: var(--teal-soft); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .stamp b { color: var(--teal); font-weight: 600; }
+  [data-theme="dark"] .stamp b { color: #6fd8a3; }
+
+
+  .layout { flex: 1; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 10px; min-height: 0; }
+  .sidebar { display: flex; flex-direction: column; padding: 12px 14px; height: calc(100vh - 112px); min-height: 420px; position: sticky; top: 68px; }
+  .sidebar h2 { font-size: .95rem; display: flex; justify-content: space-between; align-items: center; }
+  .count { font-family: Inter; font-size: .75rem; color: var(--muted); font-weight: 500; }
+  .search { margin: 8px 0; width: 100%; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-solid); color: var(--text); font: inherit; font-size: .9rem; outline: none; }
+  .search:focus { border-color: var(--verde); box-shadow: 0 0 0 3px var(--hover); }
+  .list { list-style: none; margin: 0 -6px; padding: 0 6px; overflow: auto; flex: 1; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 7px 8px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+  .item:hover { background: var(--hover); }
+  .item.active { background: var(--hover); border-color: var(--verde); }
+  .badge { flex: none; min-width: 56px; text-align: center; font-family: Sora; font-weight: 600; font-size: .78rem; padding: 6px 8px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, var(--verde), var(--verde-oscuro)); }
+  .item-text { min-width: 0; }
+  .item-title { font-size: .86rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-meta { font-size: .74rem; color: var(--muted); margin-top: 2px; }
+  .folder { margin-top: 12px; font-size: .72rem; color: var(--muted); word-break: break-all; border-top: 1px dashed var(--border); padding-top: 10px; }
+
+  .viewer { display: flex; flex-direction: column; min-height: 420px; height: calc(100vh - 112px); overflow: hidden; }
+  .viewer-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+  .viewer-head h2 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer-head p { margin: 0; font-size: .78rem; color: var(--muted); }
+  .viewer-foot { display: flex; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid var(--border); }
+  .paper-area { flex: 1; overflow: auto; background: var(--paper-bg); padding: 16px 10px; }
+  .paper-area .docx-wrapper { background: transparent !important; padding: 0 !important; }
+  .paper-area .docx-wrapper > section.docx { box-shadow: 0 12px 30px -10px rgba(8, 35, 22, .35) !important; border-radius: 6px; margin: 0 auto 24px !important; }
+
+  .empty { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
+  .empty h3 { color: var(--text); font-size: 1.05rem; margin-bottom: 6px; }
+  .empty svg { width: 56px; height: 56px; color: var(--verde); opacity: .6; margin-bottom: 10px; }
+  .error { color: #dc2626; }
+
+  .drop { margin: 8px 0; border: 2px dashed var(--border); border-radius: 14px; padding: 22px 14px; text-align: center; font-size: .84rem; color: var(--muted); transition: all .2s; background: var(--card-solid); }
+  .drop.over { border-color: #4cc38a; background: var(--teal-soft); color: var(--text); transform: scale(1.01); }
+  .drop .btn { margin-top: 10px; }
+
+  .loader { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--verde); animation: spin .8s linear infinite; margin: 0 auto 10px; }
+
+  footer { text-align: center; font-size: .78rem; color: var(--muted); padding: 0; }
+
+  @media (max-width: 900px) {
+    .app { padding: 10px; gap: 10px; }
+    .topbar { position: static; padding: 8px 12px; }
+    .actions { margin-left: 0; width: 100%; }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { position: static; height: auto; max-height: 42vh; min-height: 0; }
+    .viewer { height: 85vh; }
+  }
+</style>
+</head>
+<body>
+<div id="root"><div class="app"><div class="card empty" id="arranque" style="min-height:60vh"><div><div class="loader"></div>Cargando visor…</div></div></div></div>
+<script>
+  setTimeout(function () {
+    var el = document.getElementById("arranque");
+    if (!el) return;
+    el.innerHTML = '<div style="max-width:560px"><h3>No se pudo cargar el visor</h3>' +
+      '<p>Abrirlo con <b>Abrir visor.cmd</b> (queda en http://localhost:8787) y verificar la conexión a internet: ' +
+      'React, las tipografías y el lector de Word se descargan de cdnjs.cloudflare.com, unpkg.com, jsdelivr.net y fonts.googleapis.com. ' +
+      'Si la red de la empresa bloquea alguno de esos sitios, la página no puede arrancar.</p></div>';
+  }, 10000);
+</script>
+<script type="module">
+const { useCallback, useEffect, useMemo, useRef, useState } = React;
+const { createRoot } = ReactDOM;
+
+const html = htm.bind(React.createElement);
+
+const RUTA_ESPERADA = "%USERPROFILE%\\TECNOSOFTWARE S.A\\Base de Tramites - documentacion Funcional\\onboarding";
+
+const Icon = {
+  download: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`,
+  refresh: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+  moon: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
+  sun: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
+  doc: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>`,
+  folder: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
+};
+
+function describir(name) {
+  const base = name.split("/").pop();
+  const m = base.match(/^OT[-_ ]?(\d+)[-_ ]*(.*)\.docx$/i);
+  const titulo = (m ? m[2] : base.replace(/\.docx$/i, "")).replace(/_/g, " ").trim();
+  return {
+    ot: m ? `OT-${m[1]}` : "Doc",
+    otNum: m ? Number(m[1]) : Number.MAX_SAFE_INTEGER,
+    titulo: titulo ? titulo.charAt(0).toUpperCase() + titulo.slice(1) : base,
+    archivo: base,
+  };
+}
+
+const fmtFecha = (d) => d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
+const fmtFechaHora = (d) => `${fmtFecha(d)} ${d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}`;
+const fmtKb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
+
+const esDocx = (n) => /\.docx$/i.test(n) && !n.split("/").pop().startsWith("~$");
+
+const fuenteServidor = {
+  kind: "server",
+  async listar() {
+    const r = await fetch("api/docs", { cache: "no-store" });
+    if (!r.ok) throw new Error(`El servidor respondió ${r.status}`);
+    const data = await r.json();
+    return { carpeta: data.carpeta, docs: (data.docs || []).map((d) => ({ ...d, mtime: new Date(d.mtime) })) };
+  },
+  async leer(doc) {
+    const r = await fetch(`api/doc?name=${encodeURIComponent(doc.name)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(`No se pudo leer ${doc.name} (${r.status})`);
+    return r.arrayBuffer();
+  },
+};
+
+async function recorrerHandle(dir, prefijo, salida) {
+  for await (const [nombre, h] of dir.entries()) {
+    const ruta = prefijo ? `${prefijo}/${nombre}` : nombre;
+    if (h.kind === "directory") await recorrerHandle(h, ruta, salida);
+    else if (esDocx(ruta)) salida.push({ ruta, h });
+  }
+}
+
+function fuenteHandle(dirHandle) {
+  const handles = new Map();
+  return {
+    kind: "handle",
+    async listar() {
+      const encontrados = [];
+      await recorrerHandle(dirHandle, "", encontrados);
+      handles.clear();
+      const docs = [];
+      for (const { ruta, h } of encontrados) {
+        const f = await h.getFile();
+        handles.set(ruta, h);
+        docs.push({ name: ruta, size: f.size, mtime: new Date(f.lastModified) });
+      }
+      return { carpeta: dirHandle.name, docs };
+    },
+    async leer(doc) {
+      const f = await handles.get(doc.name).getFile();
+      return f.arrayBuffer();
+    },
+  };
+}
+
+function fuenteArchivos(files) {
+  const mapa = new Map();
+  for (const f of files) {
+    const ruta = f.webkitRelativePath ? f.webkitRelativePath.split("/").slice(1).join("/") : f.name;
+    if (esDocx(ruta)) mapa.set(ruta, f);
+  }
+  const primera = files[0]?.webkitRelativePath?.split("/")[0];
+  return {
+    kind: "files",
+    async listar() {
+      return {
+        carpeta: primera || "Archivos seleccionados",
+        docs: [...mapa].map(([name, f]) => ({ name, size: f.size, mtime: new Date(f.lastModified) })),
+      };
+    },
+    leer: (doc) => mapa.get(doc.name).arrayBuffer(),
+  };
+}
+
+async function archivosDeDrop(items) {
+  const entradas = [...items].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+  const files = [];
+  const leerEntrada = (entry, prefijo) =>
+    new Promise((resolve) => {
+      if (entry.isFile) {
+        entry.file((f) => {
+          Object.defineProperty(f, "webkitRelativePath", { value: `${prefijo}${f.name}` });
+          files.push(f);
+          resolve();
+        }, resolve);
+      } else {
+        const reader = entry.createReader();
+        const todos = [];
+        // readEntries returns results in batches of up to 100 and must be called until it yields an empty array.
+        const leerLote = () =>
+          reader.readEntries(async (lote) => {
+            if (!lote.length) {
+              await Promise.all(todos.map((e) => leerEntrada(e, `${prefijo}${entry.name}/`)));
+              resolve();
+            } else {
+              todos.push(...lote);
+              leerLote();
+            }
+          }, resolve);
+        leerLote();
+      }
+    });
+  await Promise.all(entradas.map((e) => (e.isFile ? leerEntrada(e, "drop/") : leerEntrada(e, ""))));
+  return files;
+}
+
+function ZonaCarpeta({ onFuente, elegir }) {
+  const [over, setOver] = useState(false);
+
+  const onDrop = async (e) => {
+    e.preventDefault();
+    setOver(false);
+    const item = [...e.dataTransfer.items][0];
+    if (item?.getAsFileSystemHandle && window.self === window.top) {
+      try {
+        const h = await item.getAsFileSystemHandle();
+        if (h?.kind === "directory") return onFuente(fuenteHandle(h));
+      } catch {}
+    }
+    const files = await archivosDeDrop(e.dataTransfer.items);
+    if (files.length) onFuente(fuenteArchivos(files));
+  };
+
+  return html`<div
+      class=${"drop" + (over ? " over" : "")}
+      onDragOver=${(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave=${() => setOver(false)}
+      onDrop=${onDrop}>
+    <div>Arrastrar acá la carpeta <b>onboarding</b> o elegirla:</div>
+    <div style=${{ fontSize: ".7rem", marginTop: 6, wordBreak: "break-all" }}>${RUTA_ESPERADA}</div>
+    <button class="btn btn-teal" onClick=${elegir}>${Icon.folder} Elegir carpeta</button>
+  </div>`;
+}
+
+function leerPreferencia(clave) {
+  try { return localStorage.getItem(clave); } catch { return null; }
+}
+
+const descargasPlataforma = window.claude?.use ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+
+function App() {
+  const [tema, setTema] = useState(() => leerPreferencia("visor-ot-tema") ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  const [fuente, setFuente] = useState(null);
+  const [modoServidor, setModoServidor] = useState(null);
+  const [carpeta, setCarpeta] = useState("");
+  const [docs, setDocs] = useState([]);
+  const [filtro, setFiltro] = useState("");
+  const [sel, setSel] = useState(null);
+  const [cargandoLista, setCargandoLista] = useState(false);
+  const [render, setRender] = useState({ estado: "idle", error: "" });
+  const [actualizado, setActualizado] = useState(null);
+  const [error, setError] = useState("");
+  const cache = useRef(new Map());
+  const paperRef = useRef(null);
+  const areaRef = useRef(null);
+  const viewerRef = useRef(null);
+  const pickerRef = useRef(null);
+
+  const elegirCarpeta = async () => {
+    if (window.showDirectoryPicker && window.self === window.top) {
+      try {
+        const h = await window.showDirectoryPicker({ id: "ot-onboarding", mode: "read" });
+        setFuente(fuenteHandle(h));
+        return;
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+    }
+    pickerRef.current.click();
+  };
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = tema;
+    try { localStorage.setItem("visor-ot-tema", tema); } catch {}
+  }, [tema]);
+
+  useEffect(() => {
+    fetch("api/info", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(() => { setModoServidor(true); setFuente(fuenteServidor); })
+      .catch(() => setModoServidor(false));
+  }, []);
+
+  const cargar = useCallback(async (f) => {
+    if (!f) return;
+    setCargandoLista(true);
+    setError("");
+    try {
+      const { carpeta, docs } = await f.listar();
+      cache.current.clear();
+      const enriquecidos = docs
+        .map((d) => ({ ...d, ...describir(d.name) }))
+        .sort((a, b) => a.otNum - b.otNum || a.titulo.localeCompare(b.titulo));
+      setCarpeta(carpeta);
+      setDocs(enriquecidos);
+      setActualizado(new Date());
+      setSel((prev) => (prev ? enriquecidos.find((d) => d.name === prev.name) || null : null));
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setCargandoLista(false);
+    }
+  }, []);
+
+  useEffect(() => { cargar(fuente); }, [fuente, cargar]);
+
+  const actualizarTodo = () => {
+    // Files from an <input> are snapshots: picking the folder again is the only way to see changes.
+    if (fuente?.kind === "files") pickerRef.current.click();
+    else cargar(fuente);
+  };
+
+  const ajustarZoom = useCallback(() => {
+    const wrapper = paperRef.current?.querySelector(".docx-wrapper");
+    const pagina = wrapper?.querySelector("section.docx");
+    if (!wrapper || !pagina) return;
+    wrapper.style.zoom = 1;
+    const disponible = areaRef.current.clientWidth - 24;
+    wrapper.style.zoom = Math.min(1, disponible / pagina.offsetWidth);
+  }, []);
+
+  useEffect(() => {
+    if (!areaRef.current) return;
+    const ro = new ResizeObserver(ajustarZoom);
+    ro.observe(areaRef.current);
+    return () => ro.disconnect();
+  }, [ajustarZoom]);
+
+  useEffect(() => {
+    if (!sel || !fuente) return;
+    let cancelado = false;
+    setRender({ estado: "cargando", error: "" });
+    (async () => {
+      try {
+        let bytes = cache.current.get(sel.name);
+        if (!bytes) {
+          bytes = await fuente.leer(sel);
+          cache.current.set(sel.name, bytes);
+        }
+        if (cancelado) return;
+        paperRef.current.innerHTML = "";
+        await window.docx.renderAsync(bytes.slice(0), paperRef.current, undefined, {
+          className: "docx",
+          inWrapper: true,
+          breakPages: true,
+          ignoreLastRenderedPageBreak: true,
+          renderHeaders: true,
+          renderFooters: true,
+        });
+        if (cancelado) return;
+        areaRef.current.scrollTop = 0;
+        setRender({ estado: "listo", error: "" });
+      } catch (e) {
+        if (!cancelado) setRender({ estado: "error", error: e.message || String(e) });
+      }
+    })();
+    return () => { cancelado = true; };
+  }, [sel, fuente, actualizado, ajustarZoom]);
+
+  useEffect(() => { if (render.estado === "listo") ajustarZoom(); }, [render.estado, ajustarZoom]);
+
+  const seleccionar = (d) => {
+    setSel(d);
+    if (matchMedia("(max-width: 900px)").matches) {
+      setTimeout(() => viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    }
+  };
+
+  const descargar = async () => {
+    if (!sel) return;
+    const bytes = cache.current.get(sel.name) || (await fuente.leer(sel));
+    const plataforma = await descargasPlataforma;
+    if (plataforma) {
+      try {
+        await plataforma.save({ filename: sel.archivo, data: bytes.slice(0) });
+      } catch (e) {
+        if (e?.code !== "declined") setError(`No se pudo descargar: ${e?.message || e}`);
+      }
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: sel.archivo });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const visibles = useMemo(() => {
+    const q = filtro.trim().toLowerCase();
+    return q ? docs.filter((d) => `${d.ot} ${d.titulo} ${d.archivo}`.toLowerCase().includes(q)) : docs;
+  }, [docs, filtro]);
+
+
+  return html`<div class="app">
+    <header class="card topbar">
+      <div class="brand">
+        <div class="brand-mark">OT</div>
+        <div>
+          <h1>Resúmenes de OT</h1>
+          <p>Base de trámites · Circuitos de prueba</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="stamp" title="Última lectura de la carpeta">
+          Actualizado: <b>${actualizado ? fmtFechaHora(actualizado) : "—"}</b>
+        </span>
+        <button class=${"btn btn-teal" + (cargandoLista ? " spin" : "")} onClick=${actualizarTodo}
+          disabled=${!fuente || cargandoLista} title="Volver a leer todos los documentos de la carpeta">
+          ${Icon.refresh} Actualizar todo
+        </button>
+        <button class="btn btn-ghost" onClick=${() => setTema(tema === "dark" ? "light" : "dark")}
+          title=${tema === "dark" ? "Modo claro" : "Modo oscuro"} aria-label="Cambiar tema">
+          ${tema === "dark" ? Icon.sun : Icon.moon}
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="card sidebar">
+        <h2>Documentos <span class="count">${visibles.length}/${docs.length}</span></h2>
+        ${modoServidor === false && !docs.length && html`<${ZonaCarpeta} onFuente=${setFuente} elegir=${elegirCarpeta} />`}
+        <input ref=${pickerRef} type="file" webkitdirectory="" multiple hidden
+          onChange=${(e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) setFuente(fuenteArchivos(fs)); }} />
+        <input class="search" type="search" placeholder="Buscar OT…" value=${filtro}
+          onInput=${(e) => setFiltro(e.target.value)} disabled=${!docs.length} />
+        ${error && html`<p class="error" style=${{ fontSize: ".82rem" }}>${error}</p>`}
+        <ul class="list">
+          ${cargandoLista && !docs.length && html`<li class="empty"><div><div class="loader"></div>Leyendo carpeta…</div></li>`}
+          ${!cargandoLista && fuente && !docs.length && !error && html`<li class="item-meta" style=${{ padding: 10 }}>No hay documentos .docx en la carpeta.</li>`}
+          ${visibles.map((d) => html`<li key=${d.name}
+              class=${"item" + (sel?.name === d.name ? " active" : "")}
+              onClick=${() => seleccionar(d)} tabIndex="0"
+              onKeyDown=${(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), seleccionar(d))}>
+            <span class="badge">${d.ot}</span>
+            <div class="item-text">
+              <div class="item-title" title=${d.archivo}>${d.titulo}</div>
+              <div class="item-meta">${fmtFecha(d.mtime)} · ${fmtKb(d.size)}</div>
+            </div>
+          </li>`)}
+        </ul>
+        ${carpeta && html`<div class="folder">Carpeta: ${carpeta}</div>`}
+      </aside>
+
+      <section class="card viewer" ref=${viewerRef}>
+        <div class="viewer-head">
+          ${sel ? html`<span class="badge">${sel.ot}</span>
+            <div style=${{ minWidth: 0 }}>
+              <h2 title=${sel.archivo}>${sel.titulo}</h2>
+              <p>${sel.archivo} · modificado ${fmtFechaHora(sel.mtime)}</p>
+            </div>` : html`<div><h2>Vista previa</h2><p>Seleccionar un documento de la lista</p></div>`}
+        </div>
+        <div class="paper-area" ref=${areaRef}>
+          ${!sel && html`<div class="empty"><div>${Icon.doc}<h3>Ningún documento seleccionado</h3>
+            <div>${modoServidor === false && !docs.length
+              ? "Conectar la carpeta de resúmenes desde la columna izquierda."
+              : "Elegir una OT de la columna izquierda para ver su resumen."}</div></div></div>`}
+          ${sel && render.estado === "cargando" && html`<div class="empty"><div><div class="loader"></div>Abriendo ${sel.ot}…</div></div>`}
+          ${sel && render.estado === "error" && html`<div class="empty"><div class="error">No se pudo mostrar el documento: ${render.error}</div></div>`}
+          <div ref=${paperRef} style=${{ display: sel && render.estado === "listo" ? "block" : "none" }}></div>
+        </div>
+        <div class="viewer-foot">
+          <button class="btn btn-primary" onClick=${descargar} disabled=${!sel} title="Descargar el documento seleccionado">
+            ${Icon.download} Descargar
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer>© ${new Date().getFullYear()} Tecnosoftware. Todos los derechos reservados.</footer>
+  </div>`;
+}
+
+createRoot(document.getElementById("root")).render(html`<${App} />`);
+</script>
+</body>
+</html>
